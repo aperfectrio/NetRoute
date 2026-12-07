@@ -3,106 +3,232 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NetRoute – Interactive Network Routing Visualizer</title>
+  <title>NetRoute – Network Builder &amp; Routing Simulator</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
   <header class="header">
-    <div>
-      <h1><span class="logo">⬡</span> NetRoute</h1>
-      <p class="subtitle">Interactive Network Routing Visualizer</p>
-      <p class="muted">Watch BFS and Dijkstra find a route through a network, then send a data packet along it. This is a visual simulation only.</p>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⬡</span>
+      <div>
+        <h1>NetRoute</h1>
+        <p>Network Builder <span class="separator">/</span> Routing Simulator</p>
+      </div>
     </div>
-    <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Connecting…</span></div>
+    <div class="status" role="status">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusText">Loading network…</span>
+    </div>
   </header>
 
-  <main class="layout">
-    <section class="panel graph-panel">
-      <div class="legend">
-        <span><i style="background:#38BDF8"></i>Source</span><span><i style="background:#22C55E"></i>Destination</span>
-        <span><i style="background:#F59E0B"></i>Current</span><span><i style="background:#8B5CF6"></i>Visited</span>
-        <span><i style="background:#22D3EE"></i>Final route</span>
+  <main class="app-shell">
+    <section class="panel editor-panel" aria-labelledby="builderTitle">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">DESIGN YOUR TOPOLOGY</p>
+          <h2 id="builderTitle">Network builder</h2>
+        </div>
+        <div class="canvas-actions">
+          <button id="loadExampleBtn" class="button subtle">Load example</button>
+          <button id="clearNetworkBtn" class="button danger-outline">Clear network</button>
+        </div>
       </div>
-      <div id="cy"></div>
-      <div class="infobar">
-        <div><span class="muted">Hop</span> <b id="hopCounter">0 / 0</b></div>
-        <div><span class="muted">Packet location</span> <b id="packetLocation">–</b></div>
-        <div id="stepText" class="muted grow">Pick the endpoints and an algorithm, then click Find Route.</div>
+
+      <div class="editor-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">Add node</span>
+          <button id="addPcBtn" class="button"><span class="button-icon pc-icon" aria-hidden="true">▣</span>Add PC</button>
+          <button id="addRouterBtn" class="button"><span class="button-icon router-icon" aria-hidden="true">◇</span>Add router</button>
+        </div>
+        <div class="toolbar-group node-edit-group">
+          <label class="field compact-field">Selected node name
+            <input id="nodeLabelInput" type="text" maxlength="40" placeholder="Select a node">
+          </label>
+          <button id="renameNodeBtn" class="button subtle" disabled>Rename</button>
+          <button id="deleteSelectionBtn" class="button danger-outline" disabled>Delete selected</button>
+        </div>
+      </div>
+
+      <div class="connection-builder">
+        <div class="connection-title">
+          <div>
+            <span class="eyebrow">UNDIRECTED LINK</span>
+            <h3>Connect nodes</h3>
+          </div>
+          <p>Choose two different nodes and set a non-negative link cost.</p>
+        </div>
+        <div class="connection-fields">
+          <label class="field">First node
+            <select id="connectionFrom"></select>
+          </label>
+          <span class="connection-dash" aria-hidden="true">↔</span>
+          <label class="field">Second node
+            <select id="connectionTo"></select>
+          </label>
+          <label class="field weight-field">Weight
+            <input id="edgeWeight" type="number" min="0" step="any" value="1">
+          </label>
+          <button id="connectBtn" class="button primary">Add connection</button>
+          <button id="updateEdgeBtn" class="button subtle" disabled>Update selected weight</button>
+        </div>
+      </div>
+
+      <div class="canvas-heading">
+        <div>
+          <h3>Topology canvas</h3>
+          <p class="muted">Drag nodes to arrange your network. Select a node or link to edit it.</p>
+        </div>
+        <div class="legend">
+          <span><i class="legend-dot pc-legend"></i>Computer</span>
+          <span><i class="legend-dot router-legend"></i>Router</span>
+          <span><i class="legend-dot source-legend"></i>Source</span>
+          <span><i class="legend-dot destination-legend"></i>Destination</span>
+        </div>
+      </div>
+      <div id="cy" aria-label="Interactive network graph canvas"></div>
+      <div class="canvas-footer">
+        <span id="selectionText" class="muted">Select a node or connection to edit it.</span>
+        <span class="muted">Connections are undirected · weights must be non-negative</span>
       </div>
     </section>
 
-    <aside class="side">
-      <section class="panel">
-        <h2>1. Choose endpoints</h2>
-        <div class="row">
-          <label>Source <select id="sourceSelect"></select></label>
-          <label>Destination <select id="destinationSelect"></select></label>
+    <aside class="right-column">
+      <section class="panel stats-panel">
+        <div class="section-heading small-heading">
+          <div>
+            <p class="eyebrow">LIVE TOPOLOGY</p>
+            <h2>Graph statistics</h2>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat"><strong id="nodeCount">0</strong><span>Vertices</span></div>
+          <div class="stat"><strong id="edgeCount">0</strong><span>Connections</span></div>
+          <div class="stat"><strong id="pcCount">0</strong><span>Computers</span></div>
+          <div class="stat"><strong id="routerCount">0</strong><span>Routers</span></div>
+        </div>
+        <div class="endpoint-stats">
+          <span>Source <b id="sourceStat">—</b></span>
+          <span>Destination <b id="destinationStat">—</b></span>
         </div>
       </section>
 
-      <section class="panel">
-        <h2>2. Choose algorithm</h2>
-        <label class="algo-card"><input type="radio" name="algorithm" value="bfs" checked>
-          <div><b>BFS (Breadth-First Search)</b>
-          <p>Finds a route using the minimum number of hops. It treats every connection equally, regardless of its link cost.</p>
-          <small>Time: O(V + E) · Data structure: Queue · Objective: minimum hops</small></div></label>
-        <label class="algo-card"><input type="radio" name="algorithm" value="dijkstra">
-          <div><b>Dijkstra's Algorithm</b>
-          <p>Finds a route with the minimum total link cost using a priority queue.</p>
-          <small>Time: O((V + E) log V) with a binary min-heap · Data structure: Priority Queue / MinHeap · Objective: minimum total cost</small></div></label>
-        <div class="row">
-          <button id="findBtn" class="primary">Find Route</button>
-          <button id="compareBtn" class="secondary">Compare Both Algorithms</button>
+      <section class="panel routing-panel">
+        <p class="eyebrow">ROUTE PLANNER</p>
+        <h2>Choose endpoints</h2>
+        <div class="form-stack">
+          <label class="field">Source computer
+            <select id="sourceSelect"></select>
+          </label>
+          <label class="field">Destination computer
+            <select id="destinationSelect"></select>
+          </label>
         </div>
-        <div id="errorBox" class="error hidden"></div>
+        <p id="endpointHint" class="endpoint-hint" aria-live="polite"></p>
+        <div class="algorithm-options">
+          <label class="algorithm-option">
+            <input type="radio" name="algorithm" value="bfs" checked>
+            <span class="radio-card">
+              <span class="algorithm-name">BFS <small>FEWEST HOPS</small></span>
+              <span class="algorithm-description">Treats every connection equally; link weights do not affect route selection.</span>
+            </span>
+          </label>
+          <label class="algorithm-option">
+            <input type="radio" name="algorithm" value="dijkstra">
+            <span class="radio-card">
+              <span class="algorithm-name">Dijkstra <small>LOWEST COST</small></span>
+              <span class="algorithm-description">Uses the non-negative connection weights to find the lowest-cost route.</span>
+            </span>
+          </label>
+        </div>
+        <div class="action-row">
+          <button id="findBtn" class="button primary grow">Find route</button>
+          <button id="compareBtn" class="button secondary grow">Compare both</button>
+        </div>
+        <div id="errorBox" class="message error hidden" role="alert"></div>
+        <div id="routeResult" class="result-card hidden">
+          <div class="result-heading"><span id="resultAlgorithm">Route result</span><span id="resultStatus"></span></div>
+          <p id="routePath" class="route-path"></p>
+          <div class="result-metrics">
+            <span>Hops <b id="resultHops">—</b></span>
+            <span>Total cost <b id="resultCost">—</b></span>
+            <span>Visited <b id="resultVisited">—</b></span>
+            <span>Time <b id="resultTime">—</b></span>
+          </div>
+        </div>
       </section>
 
-      <section class="panel">
-        <h2>3. Algorithm exploration</h2>
-        <div class="row wrap">
-          <button id="startBtn">Start</button><button id="pauseBtn">Pause</button><button id="resumeBtn">Resume</button>
-          <button id="nextStepBtn">Next Step</button><button id="resetBtn">Reset</button>
+      <section class="panel exploration-panel">
+        <div class="section-heading small-heading">
+          <div>
+            <p class="eyebrow">ALGORITHM PLAYBACK</p>
+            <h2>Exploration</h2>
+          </div>
+          <span id="visitedCount" class="count-badge">0 visited</span>
         </div>
-        <div id="routeResult" class="result hidden"></div>
+        <div class="control-row">
+          <button id="startBtn" class="button small-button">Start</button>
+          <button id="pauseBtn" class="button small-button">Pause</button>
+          <button id="resumeBtn" class="button small-button">Resume</button>
+          <button id="nextStepBtn" class="button small-button">Next step</button>
+          <button id="resetBtn" class="button small-button">Reset</button>
+        </div>
+        <div class="progress-track"><div id="explorationProgress" class="progress-fill"></div></div>
+        <p id="stepText" class="playback-text">Choose endpoints and an algorithm, then find a route.</p>
       </section>
 
-      <section class="panel">
-        <h2>4. Packet transmission</h2>
-        <div class="row wrap">
-          <button id="sendBtn" class="primary" disabled>Send Data Packet</button>
-          <button id="pktPauseBtn">Pause</button><button id="pktResumeBtn">Resume</button>
-          <button id="nextHopBtn">Next Hop</button><button id="pktResetBtn">Reset</button>
+      <section class="panel packet-panel">
+        <div class="section-heading small-heading">
+          <div>
+            <p class="eyebrow">SIMULATION ONLY</p>
+            <h2>Packet transmission</h2>
+          </div>
         </div>
-        <label class="speed">Animation speed
-          <select id="speedSelect"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select>
+        <div class="packet-location">
+          <span class="packet-indicator" aria-hidden="true"></span>
+          <span>Current location</span>
+          <strong id="packetLocation">—</strong>
+        </div>
+        <div class="packet-progress-label"><span>Hop <b id="hopCounter">0 / 0</b></span><span id="deliveryStatus">Not started</span></div>
+        <div class="progress-track packet-track"><div id="packetProgress" class="progress-fill packet-fill"></div></div>
+        <div class="control-row packet-controls">
+          <button id="sendBtn" class="button primary small-button" disabled>Start packet</button>
+          <button id="pktPauseBtn" class="button small-button" disabled>Pause</button>
+          <button id="pktResumeBtn" class="button small-button" disabled>Resume</button>
+          <button id="nextHopBtn" class="button small-button" disabled>Next hop</button>
+          <button id="pktResetBtn" class="button small-button" disabled>Reset</button>
+        </div>
+        <label class="field speed-field">Animation speed
+          <select id="speedSelect">
+            <option value="slow">Slow</option>
+            <option value="normal" selected>Normal</option>
+            <option value="fast">Fast</option>
+          </select>
         </label>
-        <div id="deliveryBox" class="result success hidden"></div>
-        <ul id="log" class="log"></ul>
+        <div id="deliveryBox" class="message success hidden"></div>
+        <ul id="log" class="log" aria-live="polite"></ul>
       </section>
     </aside>
   </main>
 
-  <section id="comparison" class="panel wide hidden">
-    <h2>BFS vs Dijkstra on the same network</h2>
-    <div class="table-wrap"><table id="compareTable"></table></div>
+  <section id="comparison" class="panel comparison-panel hidden">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">SAME NETWORK, TWO OBJECTIVES</p>
+        <h2>BFS vs Dijkstra</h2>
+      </div>
+      <p class="muted">Both results use the current graph and selected endpoints.</p>
+    </div>
+    <div class="table-wrap">
+      <table id="compareTable">
+        <thead><tr><th>Metric</th><th>BFS</th><th>Dijkstra</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
     <p id="conclusion" class="conclusion"></p>
-    <p class="muted">BFS and Dijkstra optimize different objectives, so neither is universally better. BFS is useful when every connection is equally important and we want the fewest hops. Dijkstra is useful when connections have different costs and we want the lowest total cost. Execution times are tiny and noisy on such a small graph. They are a demonstration, not a reliable benchmark.</p>
+    <p class="muted">BFS is suitable when the goal is the fewest hops and every link is treated equally. Dijkstra is suitable when the goal is the lowest total cost. Small-graph execution times are measurements, not universal performance claims.</p>
   </section>
 
-  <section class="panel wide edu">
-    <h2>How Does Network Routing Work?</h2>
-    <ol>
-      <li>A computer wants to send data to another computer.</li>
-      <li>The data travels through intermediate routers.</li>
-      <li>Each router forwards the data to the next connected node.</li>
-      <li>A routing algorithm helps decide which route to use.</li>
-      <li>BFS and Dijkstra use different approaches: BFS counts hops, Dijkstra adds up link costs.</li>
-    </ol>
-    <div class="cols">
-      <div><h3>What is a hop?</h3><p>One movement from one network node to another. PC A → R1 → R2 → PC B contains 3 hops.</p></div>
-      <div><h3>What is link cost?</h3><p>A number representing the cost of using a connection. Here the values are simple examples, not real latency or bandwidth.</p></div>
-    </div>
-  </section>
+  <footer class="footer">NetRoute is an educational routing visualizer. No real network traffic is sent.</footer>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
   <script src="{{ url_for('static', filename='js/network.js') }}"></script>

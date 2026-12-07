@@ -9,8 +9,12 @@ const AlgorithmAPI = {
     return data;
   },
   getNetwork() { return this.request("/api/network"); },
-  run(algorithm, source, destination) { return this.request("/api/" + algorithm, { source, destination }); },
-  compare(source, destination) { return this.request("/api/compare", { source, destination }); },
+  run(algorithm, graph, source, destination) {
+    return this.request("/api/" + algorithm, { ...graph, source, destination });
+  },
+  compare(graph, source, destination) {
+    return this.request("/api/compare", { ...graph, source, destination });
+  },
 };
 
 // Human-readable sentence for one algorithm event (same event format for BFS and Dijkstra).
